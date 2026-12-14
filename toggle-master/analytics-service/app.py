@@ -6,8 +6,12 @@ import threading
 import time
 import uuid
 
+from opentelemetry import trace
+from opentelemetry.propagate import extract
+from opentelemetry.trace import SpanKind, Status, StatusCode
 import boto3
 from botocore.exceptions import ClientError, NoCredentialsError
+from telemetry import setup_telemetry, instrument_app
 from dotenv import load_dotenv
 from flask import Flask, jsonify
 
@@ -21,13 +25,12 @@ log = logging.getLogger(__name__)
 # Carrega .env para desenvolvimento local
 load_dotenv()
 
+setup_telemetry("analytics-service")
+
 # --- Configuração ---
 AWS_REGION = os.getenv("AWS_REGION")
 SQS_QUEUE_URL = os.getenv("AWS_SQS_URL")
 DYNAMODB_TABLE_NAME = os.getenv("AWS_DYNAMODB_TABLE")
-AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID")
-AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY")
-AWS_SESSION_TOKEN = os.getenv("AWS_SESSION_TOKEN")
 
 if not all([AWS_REGION, SQS_QUEUE_URL, DYNAMODB_TABLE_NAME]):
     log.critical(
@@ -41,9 +44,6 @@ if not all([AWS_REGION, SQS_QUEUE_URL, DYNAMODB_TABLE_NAME]):
 try:
     session = boto3.Session(
         region_name=AWS_REGION,
-        aws_access_key_id=AWS_ACCESS_KEY_ID,
-        aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
-        aws_session_token=AWS_SESSION_TOKEN,
     )
     sqs_client = session.client("sqs")
     dynamodb_client = session.client("dynamodb")
@@ -58,6 +58,20 @@ except Exception as e:
 
 # --- SQS Worker ---
 def process_message(message):
+    carrier = {key: value["StringValue"] for key, value in
+               message.get("MessageAttributes", {}).items()
+               if key in ("traceparent", "tracestate") and "StringValue" in value}
+    with trace.get_tracer("togglemaster").start_as_current_span(
+        "evaluations process", context=extract(carrier), kind=SpanKind.CONSUMER,
+        attributes={"messaging.system": "aws_sqs",
+                    "messaging.destination.name": SQS_QUEUE_URL.rsplit("/", 1)[-1],
+                    "messaging.destination": SQS_QUEUE_URL.rsplit("/", 1)[-1],
+                    "messaging.operation": "process"},
+    ):
+        _process_message(message)
+
+
+def _process_message(message):
     """Processa uma única mensagem SQS e a insere no DynamoDB."""
     try:
         log.info("Processando mensagem ID: %s", message['MessageId'])
@@ -87,17 +101,20 @@ def process_message(message):
         )
 
     except json.JSONDecodeError:
+        trace.get_current_span().set_status(Status(StatusCode.ERROR, "message processing failed"))
         log.error(
             "Erro ao decodificar JSON da mensagem ID: %s",
             message['MessageId'],
         )
     except ClientError as e:
+        trace.get_current_span().set_status(Status(StatusCode.ERROR, "message processing failed"))
         log.error(
             "Erro do Boto3 (DynamoDB ou SQS) ao processar %s: %s",
             message['MessageId'],
             e,
         )
     except Exception as e:
+        trace.get_current_span().set_status(Status(StatusCode.ERROR, "message processing failed"))
         log.error(
             "Erro inesperado ao processar %s: %s",
             message['MessageId'],
@@ -114,6 +131,7 @@ def sqs_worker_loop():
                 QueueUrl=SQS_QUEUE_URL,
                 MaxNumberOfMessages=10,
                 WaitTimeSeconds=20,
+                MessageAttributeNames=["traceparent", "tracestate"],
             )
 
             messages = response.get('Messages', [])
@@ -135,6 +153,7 @@ def sqs_worker_loop():
 
 # --- Servidor Flask (Apenas para Health Check) ---
 app = Flask(__name__)
+instrument_app(app)
 
 
 @app.route('/health')

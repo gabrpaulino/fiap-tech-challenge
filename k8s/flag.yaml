@@ -8,7 +8,7 @@ items:
     namespace: flag-ns
   type: Opaque
   data:
-    DATABASE_URL: "cG9zdGdyZXM6Ly9wb3N0Z3Jlczpwb3N0Z3Jlc0BmbGFncy5jOHBsZmwxdWh3YnYudXMtZWFzdC0xLnJkcy5hbWF6b25hd3MuY29tL2ZsYWdzX2RiP3NzbG1vZGU9cmVxdWlyZQ=="
+    DATABASE_URL: "cG9zdGdyZXM6Ly9wb3N0Z3Jlczpwb3N0Z3Jlc0BmbGFncy5jbzNncWFzMDB3ZzAudXMtZWFzdC0xLnJkcy5hbWF6b25hd3MuY29tL2ZsYWdzX2RiP3NzbG1vZGU9cmVxdWlyZQ=="
 - apiVersion: v1
   kind: ConfigMap
   metadata:
@@ -35,7 +35,7 @@ items:
       spec:
         containers:
         - name: flag
-          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/flag-service:1916b8774d873c572d3dedc5b3706a27a4b6bb2c
+          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/flag-service:latest
           ports:
           - containerPort: 8002
           resources:
@@ -45,6 +45,23 @@ items:
             limits:
               cpu: "300m"
               memory: "384Mi"
+          env:
+          - name: OTEL_SERVICE_NAME
+            value: flag-service
+          - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://otel-gateway.observability.svc.cluster.local:4318
+          - name: OTEL_EXPORTER_OTLP_PROTOCOL
+            value: http/protobuf
+          - name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+          - name: POD_UID
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.uid
+          - name: OTEL_RESOURCE_ATTRIBUTES
+            value: service.namespace=togglemaster,deployment.environment=production,k8s.namespace.name=flag-ns,k8s.pod.name=$(POD_NAME),k8s.pod.uid=$(POD_UID),service.instance.id=$(POD_UID)
           envFrom:
           - secretRef:
               name: flag-secret
@@ -54,14 +71,18 @@ items:
             httpGet:
               path: /health
               port: 8002
-            initialDelaySeconds: 5
+            initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /health
               port: 8002
-            initialDelaySeconds: 10
+            initialDelaySeconds: 30
             periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
 - apiVersion: v1
   kind: Service
   metadata:

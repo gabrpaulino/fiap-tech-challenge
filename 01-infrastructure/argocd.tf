@@ -9,6 +9,9 @@ resource "helm_release" "argocd" {
     server = {
       service = { type = "ClusterIP" }
     }
+    controller = {
+      replicas = 1
+    }
   })]
 
   wait       = true
