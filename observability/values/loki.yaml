@@ -23,6 +23,7 @@ singleBinary:
   replicas: 1
   persistence:
     enabled: true
+    storageClass: ebs-csi-default-sc
     size: 10Gi
   resources:
     requests: {cpu: 100m, memory: 256Mi}
@@ -36,3 +37,4 @@ lokiCanary: {enabled: false}
 test: {enabled: false}
 gateway:
   enabled: true
+  replicas: 1
