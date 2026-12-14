@@ -29,7 +29,7 @@ items:
       spec:
         containers:
         - name: analytics
-          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/analytics-service:latest
+          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/analytics-service:42cc9ba20bc9167a9c97d939d43bd580ea265ce2
           ports:
           - containerPort: 8005
           resources:
