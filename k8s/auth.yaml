@@ -8,7 +8,7 @@ items:
     namespace: auth-ns
   type: Opaque
   data:
-    DATABASE_URL: "cG9zdGdyZXM6Ly9wb3N0Z3Jlczpwb3N0Z3Jlc0BhdXRoLmNoZHhtOHNoY3FjNS51cy1lYXN0LTEucmRzLmFtYXpvbmF3cy5jb206NTQzMi9hdXRoX2RiP3NzbG1vZGU9cmVxdWlyZQ=="
+    DATABASE_URL: "cG9zdGdyZXM6Ly9wb3N0Z3Jlczpwb3N0Z3Jlc0BhdXRoLmNvM2dxYXMwMHdnMC51cy1lYXN0LTEucmRzLmFtYXpvbmF3cy5jb20vYXV0aF9kYj9zc2xtb2RlPXJlcXVpcmU="
     MASTER_KEY: "U3VwZXJTZWNyZXRLZXk="
 - apiVersion: apps/v1
   kind: Deployment
@@ -29,11 +29,7 @@ items:
       spec:
         containers:
         - name: auth
-<<<<<<< HEAD
-          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/auth-service:b941363bf20ff4386f5bbccb6f9ffe8a704bea3e
-=======
-          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/auth-service:b941363bf20ff4386f5bbccb6f9ffe8a704bea3e
->>>>>>> 7217434c7a0360903fac57ca2425b94de17350fa
+          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/auth-service:latest
           ports:
           - containerPort: 8001
           resources:
@@ -43,6 +39,23 @@ items:
             limits:
               cpu: "500m"
               memory: "512Mi"
+          env:
+          - name: OTEL_SERVICE_NAME
+            value: auth-service
+          - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://otel-gateway.observability.svc.cluster.local:4318
+          - name: OTEL_EXPORTER_OTLP_PROTOCOL
+            value: http/protobuf
+          - name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+          - name: POD_UID
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.uid
+          - name: OTEL_RESOURCE_ATTRIBUTES
+            value: service.namespace=togglemaster,deployment.environment=production,k8s.namespace.name=auth-ns,k8s.pod.name=$(POD_NAME),k8s.pod.uid=$(POD_UID),service.instance.id=$(POD_UID)
           envFrom:
           - secretRef:
               name: auth-secret

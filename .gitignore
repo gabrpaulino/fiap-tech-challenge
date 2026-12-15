@@ -44,3 +44,7 @@ terraform.rc
 # planout
 
 .env
+# Local validation caches
+__pycache__/
+*.py[cod]
+.venv*/

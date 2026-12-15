@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"log"
 	"net/http"
 	"os"
@@ -29,6 +30,8 @@ type App struct {
 
 func main() {
 	_ = godotenv.Load() // Carrega .env para dev local
+	shutdownTelemetry := setupTelemetry("evaluation-service")
+	defer shutdownTelemetry()
 
 	// --- Configuração ---
 	port := os.Getenv("PORT")
@@ -87,7 +90,8 @@ func main() {
 
 	// Cliente HTTP (com timeout)
 	httpClient := &http.Client{
-		Timeout: 5 * time.Second,
+		Timeout:   5 * time.Second,
+		Transport: otelhttp.NewTransport(http.DefaultTransport),
 	}
 
 	// Cria a instância da App
@@ -106,7 +110,7 @@ func main() {
 	mux.HandleFunc("/evaluate", app.evaluationHandler)
 
 	log.Printf("Serviço de Avaliação (Go) rodando na porta %s", port)
-	if err := http.ListenAndServe(":"+port, mux); err != nil {
+	if err := serveHTTP(port, instrumentHTTP(mux)); err != nil {
 		log.Fatal(err)
 	}
 }

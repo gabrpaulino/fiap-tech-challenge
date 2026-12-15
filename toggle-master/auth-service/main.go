@@ -19,6 +19,8 @@ type App struct {
 func main() {
 	// Carrega o .env para desenvolvimento local. Em produção, isso não fará nada.
 	_ = godotenv.Load()
+	shutdownTelemetry := setupTelemetry("auth-service")
+	defer shutdownTelemetry()
 
 	// --- Configuração ---
 	port := os.Getenv("PORT")
@@ -64,7 +66,7 @@ func main() {
 	mux.Handle("/admin/keys", app.masterKeyAuthMiddleware(http.HandlerFunc(app.createKeyHandler)))
 
 	log.Printf("Serviço de Autenticação (Go) rodando na porta %s", port)
-	if err := http.ListenAndServe(":"+port, mux); err != nil {
+	if err := serveHTTP(port, instrumentHTTP(mux)); err != nil {
 		log.Fatal(err)
 	}
 }

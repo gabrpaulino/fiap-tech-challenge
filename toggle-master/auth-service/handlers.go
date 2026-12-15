@@ -1,7 +1,13 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"log"
 	"net/http"
 	"strings"
@@ -43,9 +49,14 @@ func (a *App) validateKeyHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Verifica se o hash existe no banco de dados
 	var id int
-	err := a.DB.QueryRow("SELECT id FROM api_keys WHERE key_hash = $1 AND is_active = true", keyHash).Scan(&id)
+	err := a.queryRow(r.Context(), "SELECT api_keys", "SELECT id FROM api_keys WHERE key_hash = $1 AND is_active = true", []interface{}{keyHash}, &id)
 	if err != nil {
-		// Se não encontrar (sql.ErrNoRows), ou qualquer outro erro, a chave é inválida
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("Falha no banco de autenticação: %v", err)
+			http.Error(w, "Serviço de autenticação indisponível", http.StatusServiceUnavailable)
+			return
+		}
+		// Chave inexistente continua sendo 401.
 		log.Printf("Falha na validação da chave (hash: %s...): %v", keyHash[:6], err)
 		http.Error(w, "Chave de API inválida ou inativa", http.StatusUnauthorized)
 		return
@@ -86,10 +97,7 @@ func (a *App) createKeyHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Salva o hash no banco de dados
 	var newID int
-	err = a.DB.QueryRow(
-		"INSERT INTO api_keys (name, key_hash) VALUES ($1, $2) RETURNING id",
-		req.Name, newKeyHash,
-	).Scan(&newID)
+	err = a.queryRow(r.Context(), "INSERT api_keys", "INSERT INTO api_keys (name, key_hash) VALUES ($1, $2) RETURNING id", []interface{}{req.Name, newKeyHash}, &newID)
 
 	if err != nil {
 		log.Printf("Erro ao salvar a chave no banco: %v", err)
@@ -123,4 +131,14 @@ func (a *App) masterKeyAuthMiddleware(next http.Handler) http.Handler {
 		// Se a chave for válida, continua para o handler principal
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (a *App) queryRow(ctx context.Context, operation, query string, args []interface{}, dest ...interface{}) error {
+	ctx, span := otel.Tracer("togglemaster").Start(ctx, operation, trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(attribute.String("db.system", "postgresql")))
+	defer span.End()
+	err := a.DB.QueryRowContext(ctx, query, args...).Scan(dest...)
+	if !errors.Is(err, sql.ErrNoRows) {
+		recordSpanError(span, err)
+	}
+	return err
 }

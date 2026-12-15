@@ -5,6 +5,7 @@ from functools import wraps
 
 import psycopg2
 import requests
+from telemetry import setup_telemetry, instrument_app
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from psycopg2.extras import RealDictCursor
@@ -17,7 +18,10 @@ log = logging.getLogger(__name__)
 # Carrega .env para desenvolvimento local
 load_dotenv()
 
+setup_telemetry("flag-service")
+
 app = Flask(__name__)
+instrument_app(app)
 
 # --- Configuração ---
 DATABASE_URL = os.getenv("DATABASE_URL")
