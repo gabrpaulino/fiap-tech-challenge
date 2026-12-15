@@ -35,7 +35,7 @@ items:
       spec:
         containers:
         - name: flag
-          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/flag-service:latest
+          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/flag-service:3afc628ca37fb96072c53c5bcb6108a44f60e448
           ports:
           - containerPort: 8002
           resources:
