@@ -35,7 +35,7 @@ items:
       spec:
         containers:
         - name: targeting
-          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/targeting-service:latest
+          image: 377114445483.dkr.ecr.us-east-1.amazonaws.com/targeting-service:3afc628ca37fb96072c53c5bcb6108a44f60e448
           ports:
           - containerPort: 8003
           resources:
